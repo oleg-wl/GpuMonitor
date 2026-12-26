@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace GpuMonitor;
 
@@ -151,6 +152,14 @@ public sealed class OverlayForm : Form
         var lockItem = new ToolStripMenuItem("Зафиксировать положение") { Checked = _locked };
         lockItem.Click += (_, _) => { _locked = !_locked; lockItem.Checked = _locked; Save(); };
         menu.Items.Add(lockItem);
+
+        var autoItem = new ToolStripMenuItem("Запускать при входе в Windows") { Checked = IsAutoStartEnabled() };
+        autoItem.Click += (_, _) =>
+        {
+            SetAutoStart(!autoItem.Checked);
+            autoItem.Checked = IsAutoStartEnabled();
+        };
+        menu.Items.Add(autoItem);
 
         var sensorsMenu = new ToolStripMenuItem("Сенсоры");
         foreach (var s in OverlayRenderer.Catalog)
@@ -392,5 +401,34 @@ public sealed class OverlayForm : Form
             MessageBox.Show(this,
                 "Не удалось подтвердить добавление в группу. Попробуйте ещё раз и подтвердите запрос UAC.",
                 "GpuMonitor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunValueName = "GpuMonitor";
+
+    private static bool IsAutoStartEnabled()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false);
+            return key?.GetValue(RunValueName) != null;
+        }
+        catch { return false; }
+    }
+
+    private static void SetAutoStart(bool enable)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true)
+                ?? Registry.CurrentUser.CreateSubKey(RunKeyPath);
+            if (key == null) return;
+
+            if (enable)
+                key.SetValue(RunValueName, $"\"{Application.ExecutablePath}\"");
+            else
+                key.DeleteValue(RunValueName, false);
+        }
+        catch { /* ignore */ }
     }
 }
