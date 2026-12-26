@@ -90,10 +90,10 @@ internal static class OverlayRenderer
                     rows.Add(new Row { Icon = s.Icon, Label = s.Label, Value = Fmt(snap.GpuPowerW, " W"), Tail = "", ValueColor = Color.Gold, TailColor = Color.White });
                     break;
                 case "gpu_hotspot":
-                    rows.Add(new Row { Icon = s.Icon, Label = s.Label, Value = Fmt(snap.GpuHotSpot, "°C"), Tail = "", ValueColor = TempColor(snap.GpuHotSpot), TailColor = Color.White });
+                    rows.Add(new Row { Icon = s.Icon, Label = s.Label, Value = Fmt(snap.GpuHotSpot, "°C"), Tail = "", ValueColor = HotSpotColor(snap.GpuHotSpot), TailColor = Color.White });
                     break;
                 case "gpu_mem_temp":
-                    rows.Add(new Row { Icon = s.Icon, Label = s.Label, Value = Fmt(snap.GpuMemoryJunction, "°C"), Tail = "", ValueColor = TempColor(snap.GpuMemoryJunction), TailColor = Color.White });
+                    rows.Add(new Row { Icon = s.Icon, Label = s.Label, Value = Fmt(snap.GpuMemoryJunction, "°C"), Tail = "", ValueColor = JunctionColor(snap.GpuMemoryJunction), TailColor = Color.White });
                     break;
                 case "gpu_core_clk":
                     rows.Add(new Row { Icon = s.Icon, Label = s.Label, Value = FmtClock(snap.GpuCoreClockMhz), Tail = "", ValueColor = Color.White, TailColor = Color.White });
@@ -128,12 +128,13 @@ internal static class OverlayRenderer
         int h = HeightFor(rows.Count);
         DrawBackground(g, bgAlpha, h);
 
-        using var textFont = new Font("Consolas", 9.5f);
+        using var labelFont = new Font("Segoe UI", 9.5f);
+        using var valueFont = new Font("Segoe UI Semibold", 9.5f);
         using var iconFontObj = iconFont != null ? new Font(iconFont, 11f) : null;
 
         float y = 8f;
         foreach (var r in rows)
-            DrawRow(g, iconFontObj, textFont, ref y, r);
+            DrawRow(g, iconFontObj, labelFont, valueFont, ref y, r);
     }
 
     private static void DrawBackground(Graphics g, int bgAlpha, int h)
@@ -147,7 +148,7 @@ internal static class OverlayRenderer
         g.DrawPath(pen, path);
     }
 
-    private static void DrawRow(Graphics g, Font iconFont, Font textFont, ref float y, Row r)
+    private static void DrawRow(Graphics g, Font iconFont, Font labelFont, Font valueFont, ref float y, Row r)
     {
         float x = 7f;
         if (iconFont != null)
@@ -158,17 +159,17 @@ internal static class OverlayRenderer
         }
 
         using (var lb = new SolidBrush(Color.FromArgb(225, 168, 178, 184)))
-            g.DrawString(r.Label, textFont, lb, x, y);
-        x += 44f;
+            g.DrawString(r.Label, labelFont, lb, x, y);
+        x += 46f;
 
         using (var vb = new SolidBrush(r.ValueColor))
-            g.DrawString(r.Value, textFont, vb, x, y);
+            g.DrawString(r.Value, valueFont, vb, x, y);
 
         if (r.Tail.Length > 0)
         {
-            float vw = g.MeasureString(r.Value, textFont).Width;
+            float vw = g.MeasureString(r.Value, valueFont).Width;
             using var tb = new SolidBrush(r.TailColor);
-            g.DrawString(r.Tail, textFont, tb, x + vw + 10, y);
+            g.DrawString(r.Tail, valueFont, tb, x + vw + 10, y);
         }
 
         y += RowHeight;
@@ -216,21 +217,24 @@ internal static class OverlayRenderer
         return "";
     }
 
-    public static Color LoadColor(float? v) => v switch
-    {
-        null => Color.Gray,
-        < 60 => Color.LimeGreen,
-        < 85 => Color.Yellow,
-        _ => Color.OrangeRed,
-    };
+    public static Color LoadColor(float? v) => ScaleColor(v, 60, 85);
 
-    public static Color TempColor(float? v) => v switch
+    /// <summary>CPU temperature and average GPU temperature.</summary>
+    public static Color TempColor(float? v) => ScaleColor(v, 65, 80);
+
+    /// <summary>GPU hot spot — runs hotter than the average core temp.</summary>
+    public static Color HotSpotColor(float? v) => ScaleColor(v, 85, 95);
+
+    /// <summary>GPU memory junction (VRAM) — GDDR6X runs even hotter.</summary>
+    public static Color JunctionColor(float? v) => ScaleColor(v, 90, 100);
+
+    private static Color ScaleColor(float? v, float yellowAt, float redAt)
     {
-        null => Color.Gray,
-        < 65 => Color.LimeGreen,
-        < 80 => Color.Yellow,
-        _ => Color.OrangeRed,
-    };
+        if (!v.HasValue) return Color.Gray;
+        if (v.Value < yellowAt) return Color.LimeGreen;
+        if (v.Value < redAt) return Color.Yellow;
+        return Color.OrangeRed;
+    }
 
     public static string DetectIconFont()
     {
