@@ -1,0 +1,17 @@
+# Build artifacts
+bin/
+obj/
+publish/
+publish-portable/
+
+# Visual Studio / rider user files
+*.user
+*.suo
+.vs/
+
+# Debug artifacts
+dump.txt
+sensors.txt
+shot.png
+shot-error.txt
+sensors-error.txt
